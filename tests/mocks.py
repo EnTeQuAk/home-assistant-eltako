@@ -52,8 +52,9 @@ class HassMock():
             self.loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self.loop)
 
-    # def async_create_task(self, async_call):
-    #     asyncio.run( async_call )
+    def create_task(self, target, name=None):
+        """Close the coroutine instead of running it. Tests assert on the handlers it wraps."""
+        target.close()
 
     async def async_add_executor_job(self, target, *args):
         """Run it inline: a test does not need a thread to prove that the call happens."""

@@ -73,6 +73,9 @@ async def async_get_serial_path_of_registered_gateway(device_registry: DeviceReg
     return serial_path_list
 
 
+# Seconds between updates of the message-count and last-message stat entities.
+STATS_UPDATE_INTERVAL = 1.0
+
 # The message types entities receive state updates from.
 SUPPORTED_MESSAGE_TYPES = (EltakoWrappedRPS, EltakoWrapped1BS, EltakoWrapped4BS,
                            RPSMessage, Regular1BSMessage, Regular4BSMessage, VLDMessage)
@@ -84,6 +87,10 @@ class EnOceanGateway:
     The gateway is responsible for receiving the Eltako frames,
     creating devices if needed, and dispatching messages to platforms.
     """
+
+    # The pending update of the stat entities (see report_message_stats).
+    _stats_flush_scheduled = False
+    _stats_flush_handle = None
 
     def __init__(self, general_settings:dict, hass: HomeAssistant,
                  dev_id: int, dev_type: GatewayDeviceType, serial_path: str, baud_rate: int, port: int, base_id: AddressExpression, dev_name: str, auto_reconnect: bool=True, message_delay:float=None,
@@ -284,7 +291,6 @@ class EnOceanGateway:
 
 
     def _fire_last_message_received_event(self):
-        self._last_message_received_at = datetime.now(UTC)
         if self._last_message_received_handler:
             self.hass.create_task(
                 self._last_message_received_handler(self._last_message_received_at.replace(tzinfo=pytz.UTC))
@@ -301,14 +307,37 @@ class EnOceanGateway:
 
 
     def _fire_received_message_count_event(self):
-        self._received_message_count += 1
         if self._received_message_count_handler:
             self.hass.create_task(
                 self._received_message_count_handler( self._received_message_count ),
             )
 
     def report_message_stats(self, data=None):
-        """Received message from bus in HA loop. (Actions needs to run outside bus thread!)"""
+        """Count a received message. Runs on the bus thread.
+
+        The stat entities show the count and the arrival time of the last message
+        at most once per STATS_UPDATE_INTERVAL, since each update is a task and a
+        state write.
+        """
+        self._received_message_count += 1
+        self._last_message_received_at = datetime.now(UTC)
+        if not self._stats_flush_scheduled:
+            self._stats_flush_scheduled = True
+            self.hass.loop.call_soon_threadsafe(self._schedule_stats_flush)
+
+    def _schedule_stats_flush(self):
+        self._stats_flush_handle = self.hass.loop.call_later(STATS_UPDATE_INTERVAL, self._flush_stats)
+
+    def _cancel_stats_flush(self):
+        if self._stats_flush_handle is not None:
+            self._stats_flush_handle.cancel()
+            self._stats_flush_handle = None
+
+    def _flush_stats(self):
+        # Clear the flag before reading the stats, so a message counted after
+        # this point schedules the next update.
+        self._stats_flush_handle = None
+        self._stats_flush_scheduled = False
         self._fire_received_message_count_event()
         self._fire_last_message_received_event()
 
@@ -898,6 +927,7 @@ class EnOceanGateway:
 
     def unload(self):
         """Disconnect callbacks established at init time."""
+        self._cancel_stats_flush()
         self._stop_watching_port()
         if self.dispatcher_disconnect_handle:
             self._reading_memory_of_devices_is_running.clear()

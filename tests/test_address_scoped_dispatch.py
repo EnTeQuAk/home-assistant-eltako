@@ -174,5 +174,31 @@ class TestReportedBaseId(DispatchTestCase):
         self.assertEqual(self.dispatcher.connected_signals(), [])
 
 
+class TestStatsThrottle(unittest.TestCase):
+
+    def setUp(self):
+        self.gateway = GatewayMock(dev_id=123)
+        self.count_handler = mock.AsyncMock()
+        self.time_handler = mock.AsyncMock()
+        self.gateway.set_received_message_count_handler(self.count_handler)
+        self.gateway.set_last_message_received_handler(self.time_handler)
+
+    def test_burst_is_reported_once_with_the_last_message(self):
+        for _ in range(5):
+            self.gateway.report_message_stats()
+        self.count_handler.assert_not_called()
+
+        self.gateway._flush_stats()
+        self.count_handler.assert_called_once_with(5)
+        self.assertEqual(self.time_handler.call_args.args[0], self.gateway.last_message_received_at)
+
+    def test_unload_cancels_a_pending_update(self):
+        self.gateway.report_message_stats()
+        self.gateway._schedule_stats_flush()
+        handle = self.gateway._stats_flush_handle
+        self.gateway.unload()
+        self.assertTrue(handle.cancelled())
+
+
 if __name__ == "__main__":
     unittest.main()
