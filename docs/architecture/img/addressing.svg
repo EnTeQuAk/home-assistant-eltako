@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-labelledby="title desc">
   <title id="title">Addresses and dispatcher channels: what the gateway publishes and what it transmits</title>
-  <desc id="desc">Receiving: a frame reaches the gateway, which publishes it on two dispatcher channels - one carrying the local address for the entities of that gateway, one carrying the global address, base id plus local address, which every entity subscribes to. Nothing is forwarded before the base id is known. Sending goes back through the dispatcher, and only the gateway whose base id matches actually transmits.</desc>
+  <desc id="desc">Receiving: a frame reaches the gateway, which publishes it on three dispatcher channels - one carrying the local address for the entities of that gateway, one carrying the global address, base id plus local address, for the virtual network gateway and the simulation, and the signal of the sender's global address, which the entities of that device subscribe to. Nothing is forwarded before the base id is known. Sending goes back through the dispatcher, and only the gateway whose base id matches actually transmits.</desc>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -28,39 +28,45 @@
   <rect class="bg" x="0" y="0" width="900" height="520"/>
   <text class="h1" x="40" y="30">Addresses and channels &#8212; what the gateway publishes, and what it transmits</text>
 
-  <text class="sec" x="40" y="58">Receiving &#8212; one telegram, two dispatcher channels</text>
+  <text class="sec" x="40" y="58">Receiving &#8212; one telegram, three dispatcher channels</text>
 
-  <rect class="box" x="40" y="72" width="150" height="80" rx="8"/>
-  <text class="h3 ctr" x="115" y="102">Bus / radio</text>
-  <text class="note ctr" x="115" y="122">ESP2 or ESP3 frame</text>
-  <text class="note ctr" x="115" y="138">on a serial port</text>
+  <rect class="box" x="40" y="72" width="150" height="90" rx="8"/>
+  <text class="h3 ctr" x="115" y="107">Bus / radio</text>
+  <text class="note ctr" x="115" y="127">ESP2 or ESP3 frame</text>
+  <text class="note ctr" x="115" y="143">on a serial port</text>
 
-  <path class="flow" d="M190,112 L212,112" marker-end="url(#arrow)"/>
+  <path class="flow" d="M190,117 L212,117" marker-end="url(#arrow)"/>
 
-  <rect class="soft" x="216" y="72" width="186" height="80" rx="8"/>
-  <text class="h3 ctr" x="309" y="98">EnOceanGateway</text>
-  <text class="note ctr" x="309" y="118">owns the serial port,</text>
-  <text class="note ctr" x="309" y="134">translates ESP2 / ESP3,</text>
-  <text class="note ctr" x="309" y="148">rewrites the address</text>
+  <rect class="soft" x="216" y="72" width="186" height="90" rx="8"/>
+  <text class="h3 ctr" x="309" y="103">EnOceanGateway</text>
+  <text class="note ctr" x="309" y="123">owns the serial port,</text>
+  <text class="note ctr" x="309" y="139">translates ESP2 / ESP3,</text>
+  <text class="note ctr" x="309" y="153">rewrites the address</text>
 
-  <path class="flow" d="M402,96 L424,90" marker-end="url(#arrow)"/>
-  <path class="flow" d="M402,128 L424,134" marker-end="url(#arrow)"/>
+  <path class="flow" d="M402,100 L424,86" marker-end="url(#arrow)"/>
+  <path class="flow" d="M402,117 L424,117" marker-end="url(#arrow)"/>
+  <path class="flow" d="M402,134 L424,148" marker-end="url(#arrow)"/>
 
-  <rect class="box" x="428" y="72" width="266" height="34" rx="6"/>
-  <text class="mono" x="440" y="87">gwId receive_message</text>
-  <text class="note" x="440" y="101">local address &#183; only this gateway&#8217;s entities</text>
+  <rect class="box" x="428" y="72" width="266" height="28" rx="6"/>
+  <text class="mono" x="440" y="84">gwId receive_message</text>
+  <text class="note" x="440" y="96">local address &#183; only this gateway&#8217;s entities</text>
 
-  <rect class="box" x="428" y="118" width="266" height="34" rx="6"/>
-  <text class="mono" x="440" y="133">ELTAKO_GLOBAL_EVENT_BUS_ID</text>
-  <text class="note" x="440" y="147">global address &#183; every entity subscribes here</text>
+  <rect class="box" x="428" y="103" width="266" height="28" rx="6"/>
+  <text class="mono" x="440" y="115">ELTAKO_GLOBAL_EVENT_BUS_ID</text>
+  <text class="note" x="440" y="127">global address &#183; virtual gateway, simulation</text>
 
-  <path class="flow" d="M694,89 L716,105" marker-end="url(#arrow)"/>
-  <path class="flow" d="M694,135 L716,119" marker-end="url(#arrow)"/>
+  <rect class="box" x="428" y="134" width="266" height="28" rx="6"/>
+  <text class="mono" x="440" y="146">receive_signal(sender)</text>
+  <text class="note" x="440" y="158">global address &#183; the entities of that device</text>
 
-  <rect class="box" x="720" y="72" width="140" height="80" rx="8"/>
-  <text class="h3 ctr" x="790" y="100">Entities</text>
-  <text class="note ctr" x="790" y="118">and</text>
-  <text class="h3 ctr" x="790" y="138">Observers</text>
+  <path class="flow" d="M694,86 L716,104" marker-end="url(#arrow)"/>
+  <path class="flow" d="M694,117 L716,117" marker-end="url(#arrow)"/>
+  <path class="flow" d="M694,148 L716,130" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="720" y="72" width="140" height="90" rx="8"/>
+  <text class="h3 ctr" x="790" y="105">Entities</text>
+  <text class="note ctr" x="790" y="123">and</text>
+  <text class="h3 ctr" x="790" y="143">Observers</text>
 
   <!-- addressing -->
   <rect class="soft" x="40" y="170" width="400" height="88" rx="8"/>

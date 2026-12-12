@@ -8,7 +8,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, dispatcher_send
 
 from custom_components.eltako.binary_sensor import EltakoBinarySensor
-from custom_components.eltako.const import ELTAKO_GLOBAL_EVENT_BUS_ID
 from eltakobus import AddressExpression
 from eltakobus.eep import EEP
 from eltakobus.message import RPSMessage
@@ -31,12 +30,13 @@ class TestReceivedTelegrams(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as config_dir:
             hass = HomeAssistant(config_dir)
-            async_dispatcher_connect(hass, ELTAKO_GLOBAL_EVENT_BUS_ID, entity._message_received_callback)
+            signal = gateway.receive_signal(ADDRESS)
+            async_dispatcher_connect(hass, signal, entity._message_received_callback)
 
             # The gateway sends from the thread that reads the serial port.
             def receive_from_serial_bus() -> None:
                 for msg in (pressed, released):
-                    dispatcher_send(hass, ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway': gateway, 'esp2_msg': msg})
+                    dispatcher_send(hass, signal, {'gateway': gateway, 'esp2_msg': msg})
 
             await asyncio.to_thread(receive_from_serial_bus)
             await hass.async_block_till_done()

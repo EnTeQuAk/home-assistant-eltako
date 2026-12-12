@@ -8,7 +8,6 @@ from homeassistant.const import Platform
 
 from custom_components.eltako.light import EltakoDimmableLight
 from eltakobus.eep import A5_38_08
-from eltakobus.message import Regular4BSMessage
 from eltakobus.util import AddressExpression
 from tests.mocks import GatewayMock
 
@@ -39,13 +38,7 @@ class TestRuntimeBaseIdEntities(unittest.TestCase):
 
         self.assertEqual(self.entity.external_dev_id, "FF-9E-9B-07")
         self.assertEqual(self.entity.listen_to_addresses, [new_external])
-
-        old_message = Regular4BSMessage(old_external, 0, bytes.fromhex("01 64 00 09"))
-        new_message = Regular4BSMessage(new_external, 0, bytes.fromhex("01 64 00 09"))
-        self.entity._message_received_callback({"esp2_msg": old_message})
-        self.entity._message_received_callback({"esp2_msg": new_message})
-
-        self.entity.value_changed.assert_called_once_with(new_message)
+        self.assertEqual(self.entity._receive_signals(), {self.gateway.receive_signal(new_external)})
 
     def test_external_entity_is_not_rebased(self):
         external = AddressExpression.parse("01-23-45-67")

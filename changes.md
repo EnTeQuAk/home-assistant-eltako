@@ -9,6 +9,10 @@
   gateway update at most once a second.
 * Entities are no longer polled every 30 seconds. A climate entity now writes
   its heating demand itself after a new target temperature or priority.
+* A received telegram only reaches the entities of its sender address, instead
+  of every entity of the installation.
+* A climate entity now receives the telegrams of a room thermostat on the bus.
+* Gateway entities no longer react to telegrams sent from the gateway's base id.
 
 ## Version 2.2.23 — Bus button event compatibility
 

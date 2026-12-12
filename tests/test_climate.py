@@ -1,10 +1,12 @@
 import asyncio
+import tempfile
 import unittest
 import voluptuous as vol
 from tests.mocks import GatewayMock, HassMock, LatestStateMock
 from unittest import mock
 from homeassistant.helpers.entity import Entity
 from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 from homeassistant.components.climate import HVACAction, HVACMode, PRESET_ECO, PRESET_HOME
 from custom_components.eltako.climate import ClimateController, _get_cooling_components
 from custom_components.eltako.config.config_helpers import CONF_EEP, CONF_ID, DeviceConf
@@ -441,6 +443,22 @@ class TestClimate(unittest.TestCase):
         self.assertEqual(_get_cooling_components({}), (None, None))
 
 class TestClimateAsync(unittest.IsolatedAsyncioTestCase):
+
+    async def test_bus_thermostat_telegram_updates_the_current_temperature(self):
+        thermostat = DeviceConf({CONF_ID: '00-00-00-07', CONF_EEP: 'A5-10-06'})
+        cc = create_climate_entity(thermostat)
+        cc.gateway._record_telegram = mock.Mock()
+        status = A5_10_06(A5_10_06.HeaterMode.NORMAL, 24, 21, A5_10_06.ControllerPriority.AUTO)
+
+        with tempfile.TemporaryDirectory() as config_dir:
+            hass = HomeAssistant(config_dir)
+            cc.gateway.hass = cc.hass = hass
+            cc._subscribe_to_telegrams()
+            cc.gateway._handle_received_message(status.encode_message(b'\x00\x00\x00\x07'))
+            await hass.async_block_till_done()
+            await hass.async_stop(force=True)
+
+        self.assertEqual(round(cc.current_temperature), 21)
 
     async def test_off_request_is_not_a_toggle_when_already_off(self):
         cc = create_climate_entity()

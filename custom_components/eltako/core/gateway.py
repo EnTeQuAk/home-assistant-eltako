@@ -16,7 +16,7 @@ import serial
 
 from eltakobus.serial import RS485SerialInterfaceV2
 from eltakobus.message import (ESP2Message, EltakoDiscoveryRequest, EltakoMessage, EltakoPoll,
-                               EltakoWrapped4BS, EltakoWrappedRPS, RPSMessage, Regular1BSMessage,
+                               EltakoWrapped1BS, EltakoWrapped4BS, EltakoWrappedRPS, RPSMessage, Regular1BSMessage,
                                Regular4BSMessage, VLDMessage, prettify)
 from eltakobus.util import AddressExpression, b2s
 from eltakobus.eep import EEP
@@ -35,7 +35,7 @@ from homeassistant.config_entries import ConfigEntry
 from ..const import (DEFAULT_GATEWAY_MESSAGE_DELAY, CONF_BASE_ID, CONF_GATEWAY, DATA_ELTAKO, DOMAIN, ELTAKO_CONFIG,
                      ELTAKO_GLOBAL_EVENT_BUS_ID, GATEWAY_DEFAULT_NAME, GatewayDeviceType, LOGGER,
                      MANUFACTURER, SIGNAL_RECEIVE_MESSAGE, SIGNAL_SEND_MESSAGE, SIGNAL_SEND_MESSAGE_SERVICE,
-                     TelegramDirection)
+                     SIGNAL_DEVICE_TELEGRAM, TelegramDirection)
 from ..config import config_helpers
 from ..observation.enocean_logger import POLLING_MESSAGE_TYPES, get_telegram_logger, resolve_addresses
 from ..observation.bus_members import note_telegram
@@ -75,6 +75,10 @@ async def async_get_serial_path_of_registered_gateway(device_registry: DeviceReg
 
 # Seconds between two updates of the entities for the message count and the last message.
 STATS_UPDATE_INTERVAL = 1.0
+
+# Entities get their state from these message types.
+SUPPORTED_MESSAGE_TYPES = (EltakoWrappedRPS, EltakoWrapped1BS, EltakoWrapped4BS,
+                           RPSMessage, Regular1BSMessage, Regular4BSMessage, VLDMessage)
 
 
 class EnOceanGateway:
@@ -895,11 +899,37 @@ class EnOceanGateway:
 
 
 
+    def receive_signal(self, address: bytes) -> str:
+        """Return the dispatcher signal for the telegrams of one sender address.
+
+        Entities subscribe to it and the gateway publishes on it, both with the
+        external address, which for a device on the bus is its address plus the
+        base id. get_identifier only adds the gateway id to local addresses, so the
+        signal is the same on every gateway, and a device that several gateways
+        hear still reaches its entity.
+        """
+        external = AddressExpression((bytes(address), None))
+        if external.is_local_address():
+            try:
+                external = external.add(self.base_id)
+            except OverflowError:
+                # A sender such as 00-00-B0-01 doesn't fit on top of a base id near
+                # FF-FF-FF-80. No device has that address, so nothing listens to it.
+                pass
+        return config_helpers.get_bus_event_type(self.dev_id, SIGNAL_DEVICE_TELEGRAM, external[0])
+
+    def _publish(self, msg: ESP2Message | VLDMessage, gateway: "EnOceanGateway") -> None:
+        """Put a received or sent telegram on the global bus and on the signal of its sender."""
+        data = {'gateway': gateway, 'esp2_msg': msg}
+        dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, data)
+        if isinstance(msg, SUPPORTED_MESSAGE_TYPES):
+            dispatcher_send(self.hass, self.receive_signal(msg.address), data)
+
     def send_message(self, msg: ESP2Message):
         """Put message on RS485 bus. First the message is put onto HA event bus so that other automations can react on messages."""
         event_id = config_helpers.get_bus_event_type(gateway_id=self.dev_id, function_id=SIGNAL_SEND_MESSAGE)
         dispatcher_send(self.hass, event_id, msg)
-        dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway':self, 'esp2_msg': msg})
+        self._publish(msg, self)
 
 
     def unload(self):
@@ -961,7 +991,7 @@ class EnOceanGateway:
                 self.hass.create_task(
                     self._send_message_serialized(bus_msg)
                 )
-                dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway':self, 'esp2_msg': msg})
+                self._publish(msg, self)
         else:
             LOGGER.warning("[Gateway] [Id: %d] Serial port %s is not available!!! message (%s) was not sent.", self.dev_id, self.serial_path, msg)
 
@@ -1118,8 +1148,7 @@ class EnOceanGateway:
                     if isinstance(message, VLDMessage):
                         global_msg = message
                     LOGGER.debug("[Gateway] [Id: %d] Forwared message (%s) in global bus", self.dev_id, global_msg)
-                    dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID,
-                                    {'gateway': global_gateway or self, 'esp2_msg': global_msg})
+                    self._publish(global_msg, global_gateway or self)
 
                     # events are only fired for frontend
                     self.hass.bus.fire(ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway': {'name': self.dev_name, 'id': self.dev_id}, 'msg': config_helpers.telegram2json(global_msg, local_message)})
