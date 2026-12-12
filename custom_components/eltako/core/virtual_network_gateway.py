@@ -127,8 +127,7 @@ class VirtualNetworkGateway(EnOceanGateway):
                         # LOGGER.debug(f"[{LOGGING_PREFIX_VIRT_GW}] Forward EnOcean message {msg}")
                         conn.sendall(msg.serialize())
 
-                        self._fire_received_message_count_event()
-                        self._fire_last_message_received_event()
+                        self.report_message_stats()
                     else:
                         LOGGER.debug(f"[{LOGGING_PREFIX_VIRT_GW}] EnOcean message {msg} expired (Max delay: {MAX_MESSAGE_DELAY})")
                 except Exception:   # noqa: BLE001 - the queue timeout is the normal case here
@@ -251,6 +250,7 @@ class VirtualNetworkGateway(EnOceanGateway):
 
     def unload(self):
         """Disconnect callbacks established at init time."""
+        self._cancel_stats_flush()
         if self.dispatcher_disconnect_handle:
             self.dispatcher_disconnect_handle()
             self.dispatcher_disconnect_handle = None
