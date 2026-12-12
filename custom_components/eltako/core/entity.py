@@ -59,7 +59,8 @@ class EltakoEntity(Entity):
     def __init__(self, platform: str, gateway: EnOceanGateway, dev_id: AddressExpression, dev_name: str="Device", dev_eep: EEP=None, description_key:str=None, dev_area: str=None):
         """Initialize the device."""
         self._attr_has_entity_name = True
-        self._attr_should_poll = True
+        # Entities get their state from received telegrams.
+        self._attr_should_poll = False
 
         self._attr_ha_platform = platform
         self._attr_gateway = gateway
