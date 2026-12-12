@@ -371,6 +371,7 @@ class ClimateController(EltakoEntity, ClimateEntity, RestoreEntity):
             # but cannot distinguish the external cooling selection.
             self._attr_hvac_mode = hvac_mode
             self._send_set_normal_mode()
+            self.schedule_update_ha_state()
 
 
     async def async_set_temperature(self, **kwargs) -> None:

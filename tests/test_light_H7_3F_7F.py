@@ -25,9 +25,9 @@ Entity.schedule_update_ha_state = mock.Mock(return_value=None)
 
 
 class TestH7FreeColorLight(unittest.TestCase):
-    def create_light(self, device_type="FRGBW"):
+    def create_light(self, device_type="FRGBW", fast_status_change=True):
         settings = dict(DEFAULT_GENERAL_SETTINGS)
-        settings[CONF_FAST_STATUS_CHANGE] = True
+        settings[CONF_FAST_STATUS_CHANGE] = fast_status_change
         return EltakoFreeColorLight(
             Platform.LIGHT, GatewayMock(settings), AddressExpression.parse("00-00-00-01"),
             "free light", H7_3F_7F, AddressExpression.parse("00-00-B0-01"), H7_3F_7F,
@@ -46,6 +46,16 @@ class TestH7FreeColorLight(unittest.TestCase):
         self.assertEqual([0, 1, 2, 3], [int(message.channel) for message in decoded])
         self.assertEqual([1023, 514, 257, 128], [message.dim_value for message in decoded])
         self.assertEqual((255, 128, 64, 32), light.rgbw_color)
+
+    def test_without_fast_status_change_the_state_waits_for_the_actuator(self):
+        light = self.create_light(fast_status_change=False)
+        sent = []
+        light.send_message = sent.append
+
+        light.turn_on(**{ATTR_RGBW_COLOR: (255, 128, 64, 32)})
+
+        self.assertEqual(4, len(sent))
+        self.assertFalse(light.is_on)
 
     def test_fwwkw_uses_only_warm_and_cold_white_channels(self):
         light = self.create_light("FWWKW")
