@@ -156,6 +156,7 @@ sequenceDiagram
     G->>G: base id known?
     G->>D: signal "gwId receive_message" (local address)
     G->>D: ELTAKO_GLOBAL_EVENT_BUS_ID (address + base id)
+    G->>D: signal of the source address (address + base id)
     G->>D: hass.bus.fire(...) - for the web ui only
     D->>E: _message_received_callback()
     E->>E: value_changed(msg) → async_write_ha_state()
@@ -172,8 +173,11 @@ both views are needed:
 - **`get_bus_event_type(gateway_id, SIGNAL_RECEIVE_MESSAGE)`** carries the raw message with its
   local address. Only entities of *that* gateway see it.
 - **`ELTAKO_GLOBAL_EVENT_BUS_ID`** carries the message with the address rewritten to the global
-  form. Entities subscribe to this one, which is what lets a wireless device taught into several
-  gateways produce **one** entity instead of one per gateway.
+  form. The virtual network gateway and the simulation subscribe to this one.
+
+Entities subscribe to one signal per address they listen to (`EnOceanGateway.receive_signal`),
+keyed by the same global form. A telegram only reaches the entities of its device, and a wireless
+device taught into several gateways produces **one** entity instead of one per gateway.
 
 Nothing is forwarded before the base id is known - the rewrite would be wrong. That is why
 `query_for_base_id_and_version()` runs on every connect and why it is guarded by a lock (reading

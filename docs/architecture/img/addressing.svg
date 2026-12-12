@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-labelledby="title desc">
   <title id="title">Addresses and dispatcher channels: what the gateway publishes and what it transmits</title>
-  <desc id="desc">Receiving: a frame reaches the gateway, which publishes it on two dispatcher channels - one carrying the local address for the entities of that gateway, one carrying the global address, base id plus local address, which every entity subscribes to. Nothing is forwarded before the base id is known. Sending goes back through the dispatcher, and only the gateway whose base id matches actually transmits.</desc>
+  <desc id="desc">Receiving: a frame reaches the gateway, which publishes it on two dispatcher channels - one carrying the local address for the entities of that gateway, one carrying the global address, base id plus local address, for the virtual network gateway and the simulation. Entities subscribe to one signal per device address instead. Nothing is forwarded before the base id is known. Sending goes back through the dispatcher, and only the gateway whose base id matches actually transmits.</desc>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -52,7 +52,7 @@
 
   <rect class="box" x="428" y="118" width="266" height="34" rx="6"/>
   <text class="mono" x="440" y="133">ELTAKO_GLOBAL_EVENT_BUS_ID</text>
-  <text class="note" x="440" y="147">global address &#183; every entity subscribes here</text>
+  <text class="note" x="440" y="147">global address &#183; virtual gateway, simulation</text>
 
   <path class="flow" d="M694,89 L716,105" marker-end="url(#arrow)"/>
   <path class="flow" d="M694,135 L716,119" marker-end="url(#arrow)"/>

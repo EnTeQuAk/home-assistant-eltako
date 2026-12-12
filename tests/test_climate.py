@@ -115,6 +115,11 @@ class TestClimate(unittest.TestCase):
         self.assertEqual( round(cc.target_temperature), target_temp)
 
 
+    def test_bus_thermostat_is_received(self):
+        thermostat = DeviceConf({CONF_ID: '00-00-00-07', CONF_EEP: 'A5-10-06'})
+        cc = create_climate_entity(thermostat)
+        self.assertIn(cc.gateway.receive_signal(b'\x00\x00\x00\x07'), cc._receive_signals())
+
     def test_missing_current_temperature_logs_warning_and_uses_protocol_fallback(self):
         cc = create_climate_entity()
         EltakoEntity.send_message.reset_mock()

@@ -6,7 +6,6 @@ from homeassistant.const import Platform
 from custom_components.eltako.core.entity import EltakoEntity
 from custom_components.eltako.const import DATA_ELTAKO, ELTAKO_CONFIG
 from eltakobus import AddressExpression, F6_02_01
-from eltakobus.message import EltakoWrappedRPS
 
 from custom_components.eltako.config import config_helpers
 from homeassistant import core
@@ -123,16 +122,10 @@ class TestEntityProperties(unittest.TestCase):
         gw = GatewayMock(base_id=AddressExpression.parse('FF-AB-50-00'))
         entity = EltakoEntity(Platform.BINARY_SENSOR, gw,
                               AddressExpression.parse('00-00-00-1B'), "Bus sensor", F6_02_01)
-        entity.value_changed = mock.Mock()
 
-        entity._message_received_callback({
-            'esp2_msg': EltakoWrappedRPS(address=b'\x00\x00\x00\x1b', status=0x30, data=b'\x70')
-        })
-        entity._message_received_callback({
-            'esp2_msg': EltakoWrappedRPS(address=b'\xff\xab\x50\x1b', status=0x30, data=b'\x70')
-        })
-
-        self.assertEqual(entity.value_changed.call_count, 2)
+        # Both forms of the bus address are published on the one signal the entity holds.
+        self.assertEqual({gw.receive_signal(b'\x00\x00\x00\x1b'), gw.receive_signal(b'\xff\xab\x50\x1b')},
+                         set(entity._receive_signals()))
 
     def test_secondary_gateway_can_resolve_persisted_bus_base_before_fam14_starts(self):
         """The configured bus base id is used when the canonical gateway is not loaded yet."""

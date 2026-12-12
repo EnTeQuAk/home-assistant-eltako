@@ -1,7 +1,8 @@
 """Representation of an Eltako device."""
 
-from eltakobus.message import (ESP2Message, EltakoWrappedRPS, EltakoWrapped1BS, EltakoWrapped4BS,
-                               RPSMessage, Regular4BSMessage, Regular1BSMessage, VLDMessage, prettify)
+from collections.abc import Callable
+
+from eltakobus.message import ESP2Message, VLDMessage, prettify
 from eltakobus.util import AddressExpression, b2s
 from eltakobus.eep import EEP
 
@@ -15,20 +16,9 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.const import CONF_ID, Platform
 
 from ..const import (CONF_GATEWAY_ID, DATA_ADDITIONAL_SENDERS, DATA_ELTAKO, DOMAIN,
-                     ELTAKO_GLOBAL_EVENT_BUS_ID, LOGGER, MANUFACTURER, SIGNAL_SEND_MESSAGE)
+                     LOGGER, MANUFACTURER, SIGNAL_SEND_MESSAGE)
 from .gateway import EnOceanGateway
 from ..config import config_helpers
-
-
-SUPPORTED_MESSAGE_TYPES = (
-    EltakoWrappedRPS,
-    EltakoWrapped1BS,
-    EltakoWrapped4BS,
-    RPSMessage,
-    Regular1BSMessage,
-    Regular4BSMessage,
-    VLDMessage,
-)
 
 
 def get_device_by_identifier(device_registry, identifier: tuple[str, str], config_entry_id: str | None):
@@ -52,7 +42,8 @@ class EltakoEntity(Entity):
     # Only entities which represent a device of the configuration carry an address which can
     # be validated against the gateway. Gateway-level, metadata, diagnostic, event-listener
     # and configuration entities intentionally use the gateway base id or 00-00-00-00 and
-    # must not be validated as actuators - otherwise they produce false warnings.
+    # must not be validated as actuators - otherwise they produce false warnings. They
+    # receive no telegrams either (see _receive_signals).
     _attr_is_actuator_entity = True
 
 
@@ -70,6 +61,8 @@ class EltakoEntity(Entity):
         self._attr_dev_eep = dev_eep
         self._attr_dev_area = dev_area
         self.listen_to_addresses = []
+        # None while the entity is not added to Home Assistant.
+        self._telegram_unsubscribers: list[Callable[[], None]] | None = None
 
         # calculate external address
         if self.dev_id.is_local_address():
@@ -146,12 +139,9 @@ class EltakoEntity(Entity):
             lambda: self.gateway.remove_base_id_change_handler(self._async_base_id_changed)
         )
 
-        # Register callbacks.
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, self._message_received_callback
-            )
-        )
+        # Register callbacks, one dispatcher signal per address the entity listens to.
+        self._subscribe_to_telegrams()
+        self.async_on_remove(self._unsubscribe_from_telegrams)
 
         # Force-assign the device to the configured area. suggested_area on
         # DeviceInfo is only honored on initial device creation, so for
@@ -195,20 +185,24 @@ class EltakoEntity(Entity):
         physical FAM14 Base-ID after a migration, so retaining the old address
         makes valid status telegrams appear as unknown to every entity.
         """
-        if not self.dev_id.is_local_address():
-            return
+        if self.dev_id.is_local_address():
+            self._external_dev_id = self.dev_id.add(base_id)
+            if self.listen_to_addresses:
+                self.listen_to_addresses[0] = self._external_dev_id[0]
+            else:
+                self.listen_to_addresses.append(self._external_dev_id[0])
+            LOGGER.debug(
+                "[%s %s] Updated external receive address to %s after gateway Base-ID change",
+                self._attr_ha_platform,
+                self.dev_id,
+                b2s(self._external_dev_id[0]),
+            )
 
-        self._external_dev_id = self.dev_id.add(base_id)
-        if self.listen_to_addresses:
-            self.listen_to_addresses[0] = self._external_dev_id[0]
-        else:
-            self.listen_to_addresses.append(self._external_dev_id[0])
-        LOGGER.debug(
-            "[%s %s] Updated external receive address to %s after gateway Base-ID change",
-            self._attr_ha_platform,
-            self.dev_id,
-            b2s(self._external_dev_id[0]),
-        )
+        # The gateway publishes local bus telegrams under the new external address
+        # from now on. The handler task can run after the entity was removed, which
+        # must not subscribe again.
+        if self._telegram_unsubscribers is not None:
+            self._subscribe_to_telegrams()
 
     def _assign_device_to_area(self, area_name: str) -> None:
         """Ensure the configured area exists and link this entity's device to it."""
@@ -283,19 +277,32 @@ class EltakoEntity(Entity):
         """Return the unique id of device"""
         return self._attr_unique_id
 
+    def _subscribe_to_telegrams(self) -> None:
+        self._unsubscribe_from_telegrams()
+        self._telegram_unsubscribers = [
+            async_dispatcher_connect(self.hass, signal, self._message_received_callback)
+            for signal in self._receive_signals()
+        ]
+
+    def _unsubscribe_from_telegrams(self) -> None:
+        for unsubscribe in self._telegram_unsubscribers or []:
+            unsubscribe()
+        self._telegram_unsubscribers = None
+
+    def _receive_signals(self) -> list[str]:
+        """The dispatcher signals of the addresses in listen_to_addresses.
+
+        Gateway entities carry 00-00-00-00 or the base id and take no telegrams.
+        """
+        if not self._attr_is_actuator_entity:
+            return []
+        return list(dict.fromkeys(self.gateway.receive_signal(address)
+                                  for address in self.listen_to_addresses))
+
     def _message_received_callback(self, data: dict) -> None:
         """Handle incoming messages."""
-        msg = data['esp2_msg']
-
-        if isinstance(msg, SUPPORTED_MESSAGE_TYPES):
-            adr = AddressExpression((msg.address, None))
-            if adr.is_local_address():
-                adr = adr.add(self.gateway.base_id)
-
-            # LOGGER.debug(f"[{self.platform} {self.dev_id}] check if message address {b2s(msg.address)} is in registered list {', '.join([b2s(a) for a in self.listen_to_addresses])}")
-            if adr[0] in self.listen_to_addresses:
-                ## TODO: filter out message sent twice through other gateways
-                self.value_changed(msg)
+        ## TODO: filter out message sent twice through other gateways
+        self.value_changed(data['esp2_msg'])
 
 
     def value_changed(self, msg: ESP2Message):
