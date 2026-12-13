@@ -1,5 +1,11 @@
 # Changes and Feature List
 
+## Unreleased
+
+* Received telegrams are handled on the event loop. Each entity used to get an
+  executor job for every telegram, which could make Home Assistant hang on an
+  installation with many entities and a busy bus.
+
 ## Unreleased — Configurable bus sender address offset
 
 * Separated the official FAM14 Base-ID from the local Home Assistant sender address offset.

@@ -5,7 +5,7 @@ from eltakobus.message import (ESP2Message, EltakoWrappedRPS, EltakoWrapped1BS, 
 from eltakobus.util import AddressExpression, b2s
 from eltakobus.eep import EEP
 
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.entity_platform import DATA_ENTITY_PLATFORM
 from homeassistant.helpers.entity import DeviceInfo
@@ -283,6 +283,7 @@ class EltakoEntity(Entity):
         """Return the unique id of device"""
         return self._attr_unique_id
 
+    @callback
     def _message_received_callback(self, data: dict) -> None:
         """Handle incoming messages."""
         msg = data['esp2_msg']

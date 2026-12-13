@@ -154,11 +154,13 @@ sequenceDiagram
     Note over G: wrapped - an exception here<br/>would kill the reader thread
     G->>O: _record_telegram(INCOMING)
     G->>G: base id known?
+    Note over G,D: dispatcher_send() hands the telegram<br/>from the reader thread to the event loop
     G->>D: signal "gwId receive_message" (local address)
     G->>D: ELTAKO_GLOBAL_EVENT_BUS_ID (address + base id)
     G->>D: hass.bus.fire(...) - for the web ui only
     D->>E: _message_received_callback()
-    E->>E: value_changed(msg) → async_write_ha_state()
+    Note over D,E: runs on the event loop for every entity,<br/>which ignores telegrams from other addresses
+    E->>E: value_changed(msg) → schedule_update_ha_state()
 ```
 
 ### Local and global addresses
@@ -528,6 +530,9 @@ with what a handler should return and who may call it, is in
   `finally`. Two concurrent requests deadlock and stop all reception. Everything which talks on
   the bus for itself therefore goes through `try_acquire_bus()` - see *Exclusive access to the
   bus* above. When you add such an operation, take the bus, and give it back in a `finally`.
+- **`value_changed` runs on the event loop.** A blocking call in it stops all of Home Assistant,
+  not only the entity. Write the state with `schedule_update_ha_state()` and hand anything slow
+  to `hass.async_add_executor_job()`.
 - **`_attr_*` versus properties.** Assigning `self._attr_native_value` on a class that defines
   `native_value` as a read-only property raises `AttributeError`. `test_readonly_entity_properties.py`
   catches it statically - in entity classes only, because `state` or `options` are perfectly
