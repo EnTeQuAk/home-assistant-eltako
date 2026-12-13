@@ -1,5 +1,11 @@
 # Changes and Feature List
 
+## Unreleased
+
+* Received telegrams are handled on the event loop. Each entity used to get an
+  executor job for every telegram, which could make Home Assistant hang on an
+  installation with many entities and a busy bus.
+
 ## Version 2.2.23 — Bus button event compatibility
 
 * Bus button telegrams now emit both the v2 event with the external address and the
