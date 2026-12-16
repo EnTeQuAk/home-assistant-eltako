@@ -1,5 +1,51 @@
 # Changes and Feature List
 
+## Unreleased
+
+* Received telegrams are handled on the event loop. Each entity used to get an
+  executor job for every telegram, which could make Home Assistant hang on an
+  installation with many entities and a busy bus.
+* The "Received Messages per Session" and "Last Message Received" sensors of a
+  gateway update at most once a second.
+* Entities are no longer polled every 30 seconds. A climate entity now writes
+  its heating demand itself after a new target temperature or priority.
+* A received telegram only reaches the entities of its sender address, instead
+  of every entity of the installation.
+* A climate entity now receives the telegrams of a room thermostat on the bus.
+* Gateway entities no longer react to telegrams sent from the gateway's base id.
+
+## Version 2.2.23 — Bus button event compatibility
+
+* Bus button telegrams now emit both the v2 event with the external address and the
+  legacy event with the local bus address.
+* Legacy events use the canonical bus gateway ID, keeping equal local addresses on
+  separate buses unambiguous while preserving existing v1 automations.
+* Added regression coverage for external and local event IDs.
+
+## Version 2.2.22 — Bus Base-ID synchronization in gateway editor
+
+* Changing the bus assignment of an FGW14/FGW14-USB now resolves and displays the Base-ID of
+  the selected bus gateway immediately.
+* The backend enforces the selected bus Base-ID when saving, preventing mismatched gateway
+  assignments and address spaces.
+* Added a backend Base-ID read action in the gateway edit modal, including diagnostics for
+  disconnected gateways and FGW14-USB devices which inherit from a FAM14.
+* Added regression tests for bus reassignment, Base-ID resolution and the gateway editor.
+
+## Version 2.2.21 — PCT14 display names and reliable area selection
+
+* PCT14 device and channel descriptions are now imported directly as Home Assistant display
+  names. Devices without a description continue to use a technical fallback name.
+* The Area field opens its suggestions on the first click after focus is restored and remains
+  usable when the field is revisited.
+* Added regression coverage for PCT14 display names and the updated frontend behavior.
+
+## Unreleased — Adopt devices during manual bus scans
+
+* Manual bus scans now use the same backend device-adoption pipeline as Plug & Play.
+  Unambiguous devices are stored while the scan is running, with a final pass after
+  the last memory response.
+
 ## Version 2.2.20 — Correct climate demand state
 
 * Fixed A5-10-06 climate entities reporting no or incorrect HVAC action. The

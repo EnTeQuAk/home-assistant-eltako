@@ -154,26 +154,31 @@ sequenceDiagram
     Note over G: wrapped - an exception here<br/>would kill the reader thread
     G->>O: _record_telegram(INCOMING)
     G->>G: base id known?
+    Note over G,D: dispatcher_send() hands the telegram<br/>from the reader thread to the event loop
     G->>D: signal "gwId receive_message" (local address)
     G->>D: ELTAKO_GLOBAL_EVENT_BUS_ID (address + base id)
+    G->>D: signal of the source address (address + base id)
     G->>D: hass.bus.fire(...) - for the web ui only
     D->>E: _message_received_callback()
-    E->>E: value_changed(msg) → async_write_ha_state()
+    Note over D,E: runs on the event loop, only for the<br/>entities that listen to the source address
+    E->>E: value_changed(msg) → schedule_update_ha_state()
 ```
 
 ### Local and global addresses
 
-![Addresses and channels: the gateway publishes every telegram on a local and a global channel, and only the gateway whose base id matches actually transmits](img/addressing.svg)
+![Addresses and channels: the gateway publishes every telegram on a local, a global and a per-device channel, and only the gateway whose base id matches actually transmits](img/addressing.svg)
 
 A device on the bus has a **local** address (`00-00-00-05`). Over the air the same device appears
-as **base id + local address** (`FF-AA-80-05`). The gateway publishes on two channels because
-both views are needed:
+as **base id + local address** (`FF-AA-80-05`). The gateway publishes on three channels:
 
 - **`get_bus_event_type(gateway_id, SIGNAL_RECEIVE_MESSAGE)`** carries the raw message with its
   local address. Only entities of *that* gateway see it.
 - **`ELTAKO_GLOBAL_EVENT_BUS_ID`** carries the message with the address rewritten to the global
-  form. Entities subscribe to this one, which is what lets a wireless device taught into several
-  gateways produce **one** entity instead of one per gateway.
+  form. The virtual network gateway and the simulation subscribe to this one.
+- **`EnOceanGateway.receive_signal(address)`** is the signal of the sender, also in the global
+  form. Entities subscribe to one signal per address they listen to, so a telegram only reaches
+  the entities of its own device, and a wireless device taught into several gateways produces
+  **one** entity instead of one per gateway.
 
 Nothing is forwarded before the base id is known - the rewrite would be wrong. That is why
 `query_for_base_id_and_version()` runs on every connect and why it is guarded by a lock (reading
@@ -528,6 +533,9 @@ with what a handler should return and who may call it, is in
   `finally`. Two concurrent requests deadlock and stop all reception. Everything which talks on
   the bus for itself therefore goes through `try_acquire_bus()` - see *Exclusive access to the
   bus* above. When you add such an operation, take the bus, and give it back in a `finally`.
+- **`value_changed` runs on the event loop.** A blocking call in it stops all of Home Assistant,
+  not only the entity. Write the state with `schedule_update_ha_state()` and hand anything slow
+  to `hass.async_add_executor_job()`.
 - **`_attr_*` versus properties.** Assigning `self._attr_native_value` on a class that defines
   `native_value` as a read-only property raises `AttributeError`. `test_readonly_entity_properties.py`
   catches it statically - in entity classes only, because `state` or `options` are perfectly

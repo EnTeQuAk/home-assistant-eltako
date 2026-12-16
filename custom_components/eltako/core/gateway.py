@@ -16,7 +16,7 @@ import serial
 
 from eltakobus.serial import RS485SerialInterfaceV2
 from eltakobus.message import (ESP2Message, EltakoDiscoveryRequest, EltakoMessage, EltakoPoll,
-                               EltakoWrapped4BS, EltakoWrappedRPS, RPSMessage, Regular1BSMessage,
+                               EltakoWrapped1BS, EltakoWrapped4BS, EltakoWrappedRPS, RPSMessage, Regular1BSMessage,
                                Regular4BSMessage, VLDMessage, prettify)
 from eltakobus.util import AddressExpression, b2s
 from eltakobus.eep import EEP
@@ -35,7 +35,7 @@ from homeassistant.config_entries import ConfigEntry
 from ..const import (DEFAULT_GATEWAY_MESSAGE_DELAY, CONF_BASE_ID, CONF_GATEWAY, DATA_ELTAKO, DOMAIN, ELTAKO_CONFIG,
                      ELTAKO_GLOBAL_EVENT_BUS_ID, GATEWAY_DEFAULT_NAME, GatewayDeviceType, LOGGER,
                      MANUFACTURER, SIGNAL_RECEIVE_MESSAGE, SIGNAL_SEND_MESSAGE, SIGNAL_SEND_MESSAGE_SERVICE,
-                     TelegramDirection)
+                     SIGNAL_DEVICE_TELEGRAM, TelegramDirection)
 from ..config import config_helpers
 from ..observation.enocean_logger import POLLING_MESSAGE_TYPES, get_telegram_logger, resolve_addresses
 from ..observation.bus_members import note_telegram
@@ -71,6 +71,14 @@ async def async_get_serial_path_of_registered_gateway(device_registry: DeviceReg
         if d.model and d.model.startswith(GATEWAY_DEFAULT_NAME):
             serial_path_list.append( list(d.identifiers)[0][1] )
     return serial_path_list
+
+
+# Seconds between two updates of the entities for the message count and the last message.
+STATS_UPDATE_INTERVAL = 1.0
+
+# Entities get their state from these message types.
+SUPPORTED_MESSAGE_TYPES = (EltakoWrappedRPS, EltakoWrapped1BS, EltakoWrapped4BS,
+                           RPSMessage, Regular1BSMessage, Regular4BSMessage, VLDMessage)
 
 
 class EnOceanGateway:
@@ -112,6 +120,9 @@ class EnOceanGateway:
 
         self._last_message_received_handler = None
         self._last_message_received_at = None
+        # Set while an update of the stat entities is pending, see report_message_stats.
+        self._stats_flush_scheduled = False
+        self._stats_flush_handle = None
         self._connection_state_handlers = []
         self._base_id_change_handlers = []
         self._repeater_mode_change_handlers = []
@@ -279,7 +290,6 @@ class EnOceanGateway:
 
 
     def _fire_last_message_received_event(self):
-        self._last_message_received_at = datetime.now(UTC)
         if self._last_message_received_handler:
             self.hass.create_task(
                 self._last_message_received_handler(self._last_message_received_at.replace(tzinfo=pytz.UTC))
@@ -296,14 +306,37 @@ class EnOceanGateway:
 
 
     def _fire_received_message_count_event(self):
-        self._received_message_count += 1
         if self._received_message_count_handler:
             self.hass.create_task(
                 self._received_message_count_handler( self._received_message_count ),
             )
 
     def report_message_stats(self, data=None):
-        """Received message from bus in HA loop. (Actions needs to run outside bus thread!)"""
+        """Count a received message, on whichever thread received it.
+
+        Each update of the stat entities is a task and a state write, so they show
+        the count and the time of the last message once per STATS_UPDATE_INTERVAL
+        instead of for every telegram.
+        """
+        self._received_message_count += 1
+        self._last_message_received_at = datetime.now(UTC)
+        if not self._stats_flush_scheduled:
+            self._stats_flush_scheduled = True
+            self.hass.loop.call_soon_threadsafe(self._schedule_stats_flush)
+
+    def _schedule_stats_flush(self) -> None:
+        self._stats_flush_handle = self.hass.loop.call_later(STATS_UPDATE_INTERVAL, self._flush_stats)
+
+    def _cancel_stats_flush(self) -> None:
+        if self._stats_flush_handle is not None:
+            self._stats_flush_handle.cancel()
+            self._stats_flush_handle = None
+
+    def _flush_stats(self) -> None:
+        # Clear the flag before reading the stats, so a message counted after
+        # this point schedules the next update.
+        self._stats_flush_handle = None
+        self._stats_flush_scheduled = False
         self._fire_received_message_count_event()
         self._fire_last_message_received_event()
 
@@ -866,15 +899,42 @@ class EnOceanGateway:
 
 
 
+    def receive_signal(self, address: bytes) -> str:
+        """Return the dispatcher signal for the telegrams of one sender address.
+
+        Entities subscribe to it and the gateway publishes on it, both with the
+        external address, which for a device on the bus is its address plus the
+        base id. get_identifier only adds the gateway id to local addresses, so the
+        signal is the same on every gateway, and a device that several gateways
+        hear still reaches its entity.
+        """
+        external = AddressExpression((bytes(address), None))
+        if external.is_local_address():
+            try:
+                external = external.add(self.base_id)
+            except OverflowError:
+                # A sender such as 00-00-B0-01 doesn't fit on top of a base id near
+                # FF-FF-FF-80. No device has that address, so nothing listens to it.
+                pass
+        return config_helpers.get_bus_event_type(self.dev_id, SIGNAL_DEVICE_TELEGRAM, external[0])
+
+    def _publish(self, msg: ESP2Message | VLDMessage, gateway: "EnOceanGateway") -> None:
+        """Put a received or sent telegram on the global bus and on the signal of its sender."""
+        data = {'gateway': gateway, 'esp2_msg': msg}
+        dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, data)
+        if isinstance(msg, SUPPORTED_MESSAGE_TYPES):
+            dispatcher_send(self.hass, self.receive_signal(msg.address), data)
+
     def send_message(self, msg: ESP2Message):
         """Put message on RS485 bus. First the message is put onto HA event bus so that other automations can react on messages."""
         event_id = config_helpers.get_bus_event_type(gateway_id=self.dev_id, function_id=SIGNAL_SEND_MESSAGE)
         dispatcher_send(self.hass, event_id, msg)
-        dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway':self, 'esp2_msg': msg})
+        self._publish(msg, self)
 
 
     def unload(self):
         """Disconnect callbacks established at init time."""
+        self._cancel_stats_flush()
         self._stop_watching_port()
         if self.dispatcher_disconnect_handle:
             self._reading_memory_of_devices_is_running.clear()
@@ -931,7 +991,7 @@ class EnOceanGateway:
                 self.hass.create_task(
                     self._send_message_serialized(bus_msg)
                 )
-                dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway':self, 'esp2_msg': msg})
+                self._publish(msg, self)
         else:
             LOGGER.warning("[Gateway] [Id: %d] Serial port %s is not available!!! message (%s) was not sent.", self.dev_id, self.serial_path, msg)
 
@@ -948,6 +1008,15 @@ class EnOceanGateway:
 
         base_id = self.base_id
         if base_id is None or int.from_bytes(base_id[0], 'big') == 0:
+            return msg
+        # A FGW14-USB is a wired bus transport and has no radio Base-ID of its own.
+        # Older configurations can contain a value such as 00-01-00-00 from a previous
+        # sender-address convention.  Treating that value as a real Base-ID makes
+        # 00-01-00-xx look like an external address and rewrites it to 00-00-00-xx - the
+        # actuator address itself.  Only a genuine EnOcean Base-ID (the FF range) may be
+        # used for this external-to-local conversion; configured bus controller senders
+        # must otherwise be transmitted unchanged.
+        if base_id[0][0] != 0xFF:
             return msg
         raw_address = getattr(msg, 'address', None)
         if not isinstance(raw_address, (bytes, bytearray)) or len(raw_address) != 4:
@@ -1079,8 +1148,7 @@ class EnOceanGateway:
                     if isinstance(message, VLDMessage):
                         global_msg = message
                     LOGGER.debug("[Gateway] [Id: %d] Forwared message (%s) in global bus", self.dev_id, global_msg)
-                    dispatcher_send(self.hass, ELTAKO_GLOBAL_EVENT_BUS_ID,
-                                    {'gateway': global_gateway or self, 'esp2_msg': global_msg})
+                    self._publish(global_msg, global_gateway or self)
 
                     # events are only fired for frontend
                     self.hass.bus.fire(ELTAKO_GLOBAL_EVENT_BUS_ID, {'gateway': {'name': self.dev_name, 'id': self.dev_id}, 'msg': config_helpers.telegram2json(global_msg, local_message)})

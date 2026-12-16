@@ -25,8 +25,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_state_change_event
 
+from eltakobus.message import RPSMessage
+
 from .core.gateway import EnOceanGateway
-from .core.entity import (EltakoEntity, RPSMessage, RestoreEntity, State, log_entities_to_be_added,
+from .core.entity import (EltakoEntity, RestoreEntity, State, log_entities_to_be_added,
                           validate_actuators_dev_and_sender_id)
 from .const import (CONF_COOLING_MODE, CONF_MAX_TARGET_TEMPERATURE, CONF_MIN_TARGET_TEMPERATURE,
                     CONF_OFF_TEMPERATURE, CONF_ROOM_SENSOR, CONF_ROOM_THERMOSTAT, CONF_SENDER, CONF_SENSOR,
@@ -349,6 +351,7 @@ class ClimateController(EltakoEntity, ClimateEntity, RestoreEntity):
             self.send_message(message)
         else:
             self._send_command(self._attr_actuator_mode, self.target_temperature, self._attr_priority)  # send temperature update with new prio
+            self.schedule_update_ha_state()
 
 
     async def async_set_hvac_mode(self, hvac_mode):
@@ -369,6 +372,7 @@ class ClimateController(EltakoEntity, ClimateEntity, RestoreEntity):
             # but cannot distinguish the external cooling selection.
             self._attr_hvac_mode = hvac_mode
             self._send_set_normal_mode()
+            self.schedule_update_ha_state()
 
 
     async def async_set_temperature(self, **kwargs) -> None:
@@ -381,6 +385,7 @@ class ClimateController(EltakoEntity, ClimateEntity, RestoreEntity):
             self._attr_actuator_mode = A5_10_06.HeaterMode.NORMAL
 
         self._send_command(self._attr_actuator_mode, new_target_temp, self._attr_priority)
+        self.schedule_update_ha_state()
 
 
 
@@ -571,17 +576,8 @@ class ClimateController(EltakoEntity, ClimateEntity, RestoreEntity):
 
     def value_changed(self, msg: ESP2Message) -> None:
         """Update the internal state of this device."""
-
-        if msg.address == self.dev_id[0] or msg.address == self._external_dev_id[0]:
-            LOGGER.debug(f"[climate {self.dev_id}] Change state triggered by actuator: {self.dev_id}")
-            self.change_temperature_values(msg)
-
-        if self.thermostat:
-            thermostat_address, _ = self.thermostat.id
-            LOGGER.debug(f"thermostat address: {b2s(thermostat_address)}, message address: {b2s(msg.address)}")
-            if msg.address == thermostat_address:
-                LOGGER.debug(f"[climate {self.dev_id}] Change state triggered by thermostat: {self.thermostat.id}")
-                self.change_temperature_values(msg)
+        LOGGER.debug(f"[climate {self.dev_id}] Change state triggered by {b2s(msg.address)}")
+        self.change_temperature_values(msg)
 
 
     def _send_command_to_change_mode_(self, preset_mode=None):

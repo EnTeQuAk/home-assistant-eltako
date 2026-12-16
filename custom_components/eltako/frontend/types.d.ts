@@ -997,6 +997,8 @@ export interface WsResults {
   "eltako/gateways/update": { gateway: Record<string, string>; [key: string]: any };
   "eltako/gateways/remove": { removed: boolean; removed_config_entries: number };
   "eltako/gateways/repair": any;
+  "eltako/gateways/read_base_id": { gateway_id: number; source_gateway_id: number; base_id: string; connected: boolean };
+  "eltako/gateways/bus_base_id": { bus_gateway_id: number | null; base_id: string };
   "eltako/gateways/scan": any;
 
   "eltako/grafana/sync": any;
@@ -1046,6 +1048,9 @@ export interface WsResults {
   "eltako/telegram_log/statistics": StatisticsResult;
   "eltako/telegram_log/recent": { telegrams: TelegramRecord[] };
   "eltako/telegram_log/suggestions": { suggestions: any[]; best: Record<string, any> };
+  "eltako/telegram_log/preview": {
+    found: boolean; eep: string; decoded: Record<string, any> | null; telegram?: Record<string, any>;
+  };
   "eltako/reception/survey": ReceptionSurvey;
   "eltako/telegram_log/subscribe": undefined;
   "eltako/telegram_log/clear": { cleared: boolean };

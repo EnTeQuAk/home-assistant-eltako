@@ -155,17 +155,16 @@ class EltakoFreeColorLight(AbstractLightEntity):
         else:
             values = tuple(self._values[:self._channel_count]) or tuple([255] * self._channel_count)
         self._send_absolute_values(values)
-        self._set_values(values)
-        if not self.general_settings[CONF_FAST_STATUS_CHANGE]:
-            return
-        self.schedule_update_ha_state()
+        if self.general_settings[CONF_FAST_STATUS_CHANGE]:
+            self._set_values(values)
+            self.schedule_update_ha_state()
 
     def turn_off(self, **kwargs: Any) -> None:
         """Set every available channel to zero."""
         values = tuple([0] * self._channel_count)
         self._send_absolute_values(values)
-        self._set_values(values)
         if self.general_settings[CONF_FAST_STATUS_CHANGE]:
+            self._set_values(values)
             self.schedule_update_ha_state()
 
     def value_changed(self, msg) -> None:

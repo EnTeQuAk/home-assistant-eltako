@@ -1,10 +1,12 @@
 import asyncio
+import tempfile
 import unittest
 import voluptuous as vol
 from tests.mocks import GatewayMock, HassMock, LatestStateMock
 from unittest import mock
 from homeassistant.helpers.entity import Entity
 from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 from homeassistant.components.climate import HVACAction, HVACMode, PRESET_ECO, PRESET_HOME
 from custom_components.eltako.climate import ClimateController, _get_cooling_components
 from custom_components.eltako.config.config_helpers import CONF_EEP, CONF_ID, DeviceConf
@@ -442,6 +444,22 @@ class TestClimate(unittest.TestCase):
 
 class TestClimateAsync(unittest.IsolatedAsyncioTestCase):
 
+    async def test_bus_thermostat_telegram_updates_the_current_temperature(self):
+        thermostat = DeviceConf({CONF_ID: '00-00-00-07', CONF_EEP: 'A5-10-06'})
+        cc = create_climate_entity(thermostat)
+        cc.gateway._record_telegram = mock.Mock()
+        status = A5_10_06(A5_10_06.HeaterMode.NORMAL, 24, 21, A5_10_06.ControllerPriority.AUTO)
+
+        with tempfile.TemporaryDirectory() as config_dir:
+            hass = HomeAssistant(config_dir)
+            cc.gateway.hass = cc.hass = hass
+            cc._subscribe_to_telegrams()
+            cc.gateway._handle_received_message(status.encode_message(b'\x00\x00\x00\x07'))
+            await hass.async_block_till_done()
+            await hass.async_stop(force=True)
+
+        self.assertEqual(round(cc.current_temperature), 21)
+
     async def test_off_request_is_not_a_toggle_when_already_off(self):
         cc = create_climate_entity()
         cc._attr_hvac_mode = HVACMode.OFF
@@ -545,6 +563,42 @@ class TestClimateAsync(unittest.IsolatedAsyncioTestCase):
 
         await cc.async_handle_cooling_switch_event(EventDataMock({'switch_address': cooling_switch.id, 'data': cooling_switch[CONF_SWITCH_BUTTON]}))
         self.assertEqual(cc.hvac_mode, HVACMode.COOL)
+
+    async def test_selected_mode_is_written(self):
+        # The actuator status telegram cannot tell cooling from heating.
+        cooling_switch = DeviceConf({
+            CONF_ID: 'FF-FF-FF-01', CONF_EEP: 'F6-02-01', CONF_SWITCH_BUTTON: 0x70,
+        })
+        cc = create_climate_entity(cooling_switch=cooling_switch)
+
+        with mock.patch.object(ClimateController, 'schedule_update_ha_state') as write_state:
+            await cc.async_handle_cooling_selection(EventDataMock({'cooling': True}))
+
+        self.assertEqual(cc.hvac_mode, HVACMode.COOL)
+        write_state.assert_called()
+
+    async def test_heating_demand_of_a_new_target_is_written(self):
+        cc = create_climate_entity()
+        cc._attr_current_temperature = 20
+
+        with mock.patch.object(ClimateController, 'schedule_update_ha_state') as write_state:
+            await cc.async_set_temperature(temperature=22)
+
+        self.assertEqual(cc.hvac_action, HVACAction.HEATING)
+        write_state.assert_called()
+
+    async def test_heating_demand_after_a_priority_change_is_written(self):
+        cc = create_climate_entity()
+        cc._attr_current_temperature = 20
+        cc._attr_target_temperature = 22
+
+        with mock.patch.object(ClimateController, 'schedule_update_ha_state') as write_state:
+            await cc.async_handle_priority_events(EventDataMock({
+                'priority': A5_10_06.ControllerPriority.HOME_AUTOMATION.description,
+            }))
+
+        self.assertEqual(cc.hvac_action, HVACAction.HEATING)
+        write_state.assert_called()
 
     async def test_home_assistant_cooling_selection_overrides_input_signal(self):
         cooling_switch = DeviceConf({

@@ -165,6 +165,13 @@ class TestTheDetailsPopupOfTheExpertPage(unittest.TestCase):
     def test_every_device_row_has_a_details_button(self):
         self.assertEqual(2, self.result['buttonPerDevice'])
 
+    def test_unknown_devices_offer_the_shared_identify_popup(self):
+        with open(os.path.join(FRONTEND, 'pages', 'devices_config.js'), encoding='utf-8') as handle:
+            source = handle.read()
+        self.assertIn('data-unknown-details', source)
+        self.assertIn('unknownDetails(entry, null', source)
+        self.assertIn('data-add-candidate', source)
+
     def test_pressing_it_opens_the_popup_of_that_device(self):
         self.assertEqual('light|00-00-00-05|1', self.result['opened'])
 
@@ -247,6 +254,16 @@ class TestBothPagesUseTheSharedPopup(unittest.TestCase):
         for name in ('home.js', 'devices_config.js'):
             self.assertNotIn('location-changed', self._source('pages', name))
         self.assertIn('composed: true', self._source('lib', 'details.js'))
+
+    def test_bus_sections_can_be_collapsed_without_hiding_the_bus_actions(self):
+        source = self._source('pages', 'devices_config.js')
+        self.assertIn('data-toggle-bus', source)
+        self.assertIn('data-bus-content', source)
+        self.assertIn('collapsedBuses', source)
+        self.assertIn('show bus devices', source)
+        self.assertIn('hide bus devices', source)
+        self.assertIn('data-bus-scan', source)
+        self.assertIn('data-teach-in', source)
 
 
 if __name__ == '__main__':
