@@ -546,6 +546,42 @@ class TestClimateAsync(unittest.IsolatedAsyncioTestCase):
         await cc.async_handle_cooling_switch_event(EventDataMock({'switch_address': cooling_switch.id, 'data': cooling_switch[CONF_SWITCH_BUTTON]}))
         self.assertEqual(cc.hvac_mode, HVACMode.COOL)
 
+    async def test_selected_mode_is_written(self):
+        # The actuator status telegram cannot tell cooling from heating.
+        cooling_switch = DeviceConf({
+            CONF_ID: 'FF-FF-FF-01', CONF_EEP: 'F6-02-01', CONF_SWITCH_BUTTON: 0x70,
+        })
+        cc = create_climate_entity(cooling_switch=cooling_switch)
+
+        with mock.patch.object(ClimateController, 'schedule_update_ha_state') as write_state:
+            await cc.async_handle_cooling_selection(EventDataMock({'cooling': True}))
+
+        self.assertEqual(cc.hvac_mode, HVACMode.COOL)
+        write_state.assert_called()
+
+    async def test_heating_demand_of_a_new_target_is_written(self):
+        cc = create_climate_entity()
+        cc._attr_current_temperature = 20
+
+        with mock.patch.object(ClimateController, 'schedule_update_ha_state') as write_state:
+            await cc.async_set_temperature(temperature=22)
+
+        self.assertEqual(cc.hvac_action, HVACAction.HEATING)
+        write_state.assert_called()
+
+    async def test_heating_demand_after_a_priority_change_is_written(self):
+        cc = create_climate_entity()
+        cc._attr_current_temperature = 20
+        cc._attr_target_temperature = 22
+
+        with mock.patch.object(ClimateController, 'schedule_update_ha_state') as write_state:
+            await cc.async_handle_priority_events(EventDataMock({
+                'priority': A5_10_06.ControllerPriority.HOME_AUTOMATION.description,
+            }))
+
+        self.assertEqual(cc.hvac_action, HVACAction.HEATING)
+        write_state.assert_called()
+
     async def test_home_assistant_cooling_selection_overrides_input_signal(self):
         cooling_switch = DeviceConf({
             CONF_ID: 'FF-FF-FF-01', CONF_EEP: 'F6-02-01', CONF_SWITCH_BUTTON: 0x70,

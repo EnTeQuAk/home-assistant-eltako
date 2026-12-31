@@ -7,6 +7,8 @@
   installation with many entities and a busy bus.
 * The "Received Messages per Session" and "Last Message Received" sensors of a
   gateway update every 30 seconds instead of on every telegram.
+* Other entities are no longer polled every 30 seconds. A climate entity now
+  writes its heating demand itself after a new target temperature or priority.
 
 ## Unreleased — Configurable bus sender address offset
 

@@ -1147,6 +1147,7 @@ class GatewayLastReceivedMessage(EltakoSensor):
     """Protocols last time when message received"""
 
     _attr_is_actuator_entity = False
+    _attr_should_poll = True
 
     def __init__(self, platform: str, gateway: EnOceanGateway):
         super().__init__(platform, gateway,
@@ -1183,6 +1184,7 @@ class GatewayReceivedMessagesInActiveSession(EltakoSensor):
     """Protocols amount of messages per session"""
 
     _attr_is_actuator_entity = False
+    _attr_should_poll = True
 
     def __init__(self, platform: str, gateway: EnOceanGateway):
         super().__init__(platform, gateway,
