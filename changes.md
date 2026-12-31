@@ -5,6 +5,8 @@
 * Received telegrams are handled on the event loop. Each entity used to get an
   executor job for every telegram, which could make Home Assistant hang on an
   installation with many entities and a busy bus.
+* The "Received Messages per Session" and "Last Message Received" sensors of a
+  gateway update every 30 seconds instead of on every telegram.
 
 ## Unreleased — Configurable bus sender address offset
 

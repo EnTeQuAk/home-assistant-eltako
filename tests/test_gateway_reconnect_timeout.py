@@ -35,9 +35,7 @@ class TestGatewayReconnectTimeout(TestCase):
                 gateway._auto_reconnect = True
                 gateway._reconnect_timeout = 2.5
 
-                with mock.patch.object(
-                    gateway, "_fire_received_message_count_event"
-                ), communicator_class as communicator_constructor:
+                with communicator_class as communicator_constructor:
                     gateway._init_bus()
 
                 communicator_constructor.assert_called_once()

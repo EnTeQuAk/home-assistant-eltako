@@ -125,7 +125,6 @@ class SimulatedGateway(EnOceanGateway):
     def _init_bus(self) -> None:
         """No serial port and no tcp connection - the 'bus' is the simulation itself."""
         self._received_message_count = 0
-        self._fire_received_message_count_event()
 
         self._bus = SimulatorBus(self)
         self._bus.set_status_changed_handler(self._fire_connection_state_changed_event)
