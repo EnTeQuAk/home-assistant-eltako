@@ -11,7 +11,6 @@ import os
 from datetime import timedelta
 from os.path import basename, normpath
 
-import pytz
 import serial
 
 from eltakobus.serial import RS485SerialInterfaceV2
@@ -115,12 +114,10 @@ class EnOceanGateway:
         self._attr_base_id = base_id
         self.config_entry_id = config_entry.entry_id
 
-        self._last_message_received_handler = None
         self._last_message_received_at = None
         self._connection_state_handlers = []
         self._base_id_change_handlers = []
         self._repeater_mode_change_handlers = []
-        self._received_message_count_handler = None
 
         self._attr_model = GATEWAY_DEFAULT_NAME + " - " + self.dev_type.upper()
 
@@ -279,38 +276,22 @@ class EnOceanGateway:
             )
 
 
-    def set_last_message_received_handler(self, handler):
-        self._last_message_received_handler = handler
-
-
-    def _fire_last_message_received_event(self):
-        self._last_message_received_at = datetime.now(UTC)
-        if self._last_message_received_handler:
-            self.hass.create_task(
-                self._last_message_received_handler(self._last_message_received_at.replace(tzinfo=pytz.UTC))
-            )
-
     @property
     def last_message_received_at(self):
         """UTC timestamp of the last telegram received from this gateway."""
         return self._last_message_received_at
 
 
-    def set_received_message_count_handler(self, handler):
-        self._received_message_count_handler = handler
+    @property
+    def received_message_count(self) -> int:
+        """Number of telegrams received since the connection was set up."""
+        return self._received_message_count
 
-
-    def _fire_received_message_count_event(self):
-        self._received_message_count += 1
-        if self._received_message_count_handler:
-            self.hass.create_task(
-                self._received_message_count_handler( self._received_message_count ),
-            )
 
     def report_message_stats(self, data=None):
-        """Received message from bus in HA loop. (Actions needs to run outside bus thread!)"""
-        self._fire_received_message_count_event()
-        self._fire_last_message_received_event()
+        """Count a received message. The sensors for these values poll them."""
+        self._received_message_count += 1
+        self._last_message_received_at = datetime.now(UTC)
 
 
     def _record_telegram(self, msg: ESP2Message, direction: TelegramDirection) -> None:
@@ -378,7 +359,6 @@ class EnOceanGateway:
 
     def _init_bus(self):
         self._received_message_count = 0
-        self._fire_received_message_count_event()
 
         if GatewayDeviceType.is_esp2_gateway(self.dev_type):
             url, baud_rate = self._esp2_connection()

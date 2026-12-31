@@ -41,6 +41,7 @@ class GatewayLastReceivedMessage(EltakoEntity, DateTimeEntity):
     """Protocols last time when message received"""
 
     _attr_is_actuator_entity = False
+    _attr_should_poll = True
 
     def __init__(self, platform: str, gateway: EnOceanGateway):
         self.entity_description = EntityDescription(
@@ -49,7 +50,6 @@ class GatewayLastReceivedMessage(EltakoEntity, DateTimeEntity):
             icon="mdi:button-cursor",
             device_class=SensorDeviceClass.DATE,
         )
-        self.gateway.set_last_message_received_handler(self.set_value)
 
         super().__init__(platform, gateway, gateway.base_id, gateway.dev_name, None)
 
@@ -78,8 +78,7 @@ class GatewayLastReceivedMessage(EltakoEntity, DateTimeEntity):
             model=self.gateway.model,
         )
 
-    def set_value(self, value: datetime) -> None:
-        """Update the current value."""
-
-        self._attr_native_value = value
-        self.schedule_update_ha_state()
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the last message."""
+        return self.gateway.last_message_received_at

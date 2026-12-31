@@ -1147,6 +1147,7 @@ class GatewayLastReceivedMessage(EltakoSensor):
     """Protocols last time when message received"""
 
     _attr_is_actuator_entity = False
+    _attr_should_poll = True
 
     def __init__(self, platform: str, gateway: EnOceanGateway):
         super().__init__(platform, gateway,
@@ -1162,7 +1163,6 @@ class GatewayLastReceivedMessage(EltakoSensor):
                         )
         )
         self._attr_name = "Last Message Received"
-        self.gateway.set_last_message_received_handler(self.async_value_changed)
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -1174,28 +1174,17 @@ class GatewayLastReceivedMessage(EltakoSensor):
             model=self.gateway.model,
         )
 
-    async def async_value_changed(self, value: datetime) -> None:
-        try:
-            self.value_changed(value)
-        except Exception as e:  # noqa: BLE001 - an event listener must not break the bus
-            # This used to swallow AttributeError silently ("Home Assistant not ready yet"),
-            # which hid an assignment to the read-only property `native_value` - the sensor
-            # never updated. Log it instead, so the next such bug is visible.
-            LOGGER.warning(f"[{Platform.SENSOR}] [{self.dev_name}] Cannot apply the received "
-                           f"value {value!r}: {e}", exc_info=True)
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the last message."""
+        return self.gateway.last_message_received_at
 
-    def value_changed(self, value: datetime) -> None:
-        """Update the current value."""
-        # LOGGER.debug("[%s] Last message received", Platform.SENSOR)
-
-        if isinstance(value, datetime):
-            self._attr_native_value = value
-            self.schedule_update_ha_state()
 
 class GatewayReceivedMessagesInActiveSession(EltakoSensor):
     """Protocols amount of messages per session"""
 
     _attr_is_actuator_entity = False
+    _attr_should_poll = True
 
     def __init__(self, platform: str, gateway: EnOceanGateway):
         super().__init__(platform, gateway,
@@ -1215,7 +1204,6 @@ class GatewayReceivedMessagesInActiveSession(EltakoSensor):
                         )
         )
         self._attr_name="Received Messages per Session"
-        self.gateway.set_received_message_count_handler(self.async_value_changed)
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -1227,19 +1215,10 @@ class GatewayReceivedMessagesInActiveSession(EltakoSensor):
             model=self.gateway.model,
         )
 
-    async def async_value_changed(self, value: int) -> None:
-        try:
-            self.value_changed(value)
-        except Exception as e:  # noqa: BLE001 - an event listener must not break the bus
-            LOGGER.warning(f"[{Platform.SENSOR}] [{self.dev_name}] Cannot apply the received "
-                           f"message count {value!r}: {e}", exc_info=True)
-
-    def value_changed(self, value: int) -> None:
-        """Update the current value."""
-        # LOGGER.debug("[%s] received amount of messages: %s", Platform.SENSOR, str(value))
-
-        self._attr_native_value = value
-        self.schedule_update_ha_state()
+    @property
+    def native_value(self) -> int:
+        """Return the number of messages since the connection was set up."""
+        return self.gateway.received_message_count
 
 
 class GatewayBaseId(EltakoSensor):

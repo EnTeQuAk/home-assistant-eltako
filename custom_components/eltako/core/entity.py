@@ -5,7 +5,7 @@ from eltakobus.message import (ESP2Message, EltakoWrappedRPS, EltakoWrapped1BS, 
 from eltakobus.util import AddressExpression, b2s
 from eltakobus.eep import EEP
 
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.entity_platform import DATA_ENTITY_PLATFORM
 from homeassistant.helpers.entity import DeviceInfo
@@ -49,6 +49,9 @@ def get_device_by_identifier(device_registry, identifier: tuple[str, str], confi
 class EltakoEntity(Entity):
     """Parent class for all entities associated with the Eltako component."""
 
+    # Entities get their state from received telegrams.
+    _attr_should_poll = False
+
     # Only entities which represent a device of the configuration carry an address which can
     # be validated against the gateway. Gateway-level, metadata, diagnostic, event-listener
     # and configuration entities intentionally use the gateway base id or 00-00-00-00 and
@@ -59,7 +62,6 @@ class EltakoEntity(Entity):
     def __init__(self, platform: str, gateway: EnOceanGateway, dev_id: AddressExpression, dev_name: str="Device", dev_eep: EEP=None, description_key:str=None, dev_area: str=None):
         """Initialize the device."""
         self._attr_has_entity_name = True
-        self._attr_should_poll = True
 
         self._attr_ha_platform = platform
         self._attr_gateway = gateway
@@ -283,6 +285,7 @@ class EltakoEntity(Entity):
         """Return the unique id of device"""
         return self._attr_unique_id
 
+    @callback
     def _message_received_callback(self, data: dict) -> None:
         """Handle incoming messages."""
         msg = data['esp2_msg']
